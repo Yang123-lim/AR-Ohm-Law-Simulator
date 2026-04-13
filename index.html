@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mô phỏng Định luật Ohm - Web AR</title>
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ar.js@3.4.5/three.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ar.js@3.4.5/ar-core.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ar.js@3.4.5/ar.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background-color: #000;
+        }
+
+        #arContainer {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #overlay {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #00ff00;
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-family: 'Courier New', monospace;
+            z-index: 1000;
+            max-height: 300px;
+            overflow-y: auto;
+            border: 2px solid #00ff00;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+        }
+
+        #overlay h2 {
+            margin-bottom: 15px;
+            border-bottom: 2px solid #00ff00;
+            padding-bottom: 10px;
+        }
+
+        #overlay p {
+            margin: 8px 0;
+            line-height: 1.6;
+        }
+
+        .formula {
+            background: rgba(0, 100, 0, 0.3);
+            padding: 10px;
+            margin: 10px 0;
+            border-left: 3px solid #00ff00;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+
+        .status.connected {
+            background-color: rgba(0, 255, 0, 0.2);
+            color: #00ff00;
+        }
+
+        .status.disconnected {
+            background-color: rgba(255, 0, 0, 0.2);
+            color: #ff6666;
+        }
+
+        #startBtn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 15px 30px;
+            font-size: 16px;
+            background-color: #00ff00;
+            color: #000;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            z-index: 1000;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+        }
+
+        #startBtn:hover {
+            background-color: #00cc00;
+        }
+
+        #instruction {
+            position: fixed;
+            bottom: 80px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 15px;
+            border-radius: 5px;
+            font-size: 14px;
+            max-width: 300px;
+            border: 1px solid #00ff00;
+            z-index: 999;
+        }
+    </style>
+</head>
+<body>
+    <div id="arContainer">
+        <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;" id="scene">
+            <!-- Marker Hiro - Nguồn điện (Pin 12V) -->
+            <a-marker preset="hiro" id="markerHiro" emitevents="true">
+                <a-cylinder 
+                    position="0 0.3 0" 
+                    radius="0.4" 
+                    height="0.6" 
+                    color="#FFD700"
+                    id="source">
+                </a-cylinder>
+                <a-text 
+                    value="NGUỒN 12V" 
+                    position="0 0 0.41" 
+                    align="center" 
+                    scale="0.5 0.5 0.5"
+                    color="#000">
+                </a-text>
+                <a-text 
+                    value="+" 
+                    position="-0.3 0.6 0" 
+                    scale="0.8 0.8 0.8"
+                    color="#000">
+                </a-text>
+                <a-text 
+                    value="-" 
+                    position="0.3 0 0" 
+                    scale="0.8 0.8 0.8"
+                    color="#000">
+                </a-text>
+            </a-marker>
+
+            <!-- Marker Kanji - Điện trở (6 Ohm) -->
+            <a-marker preset="kanji" id="markerKanji" emitevents="true">
+                <a-box 
+                    position="0 0.3 0" 
+                    scale="0.4 0.2 0.8" 
+                    color="#FF6B6B"
+                    id="resistor">
+                </a-box>
+                <a-text 
+                    value="ĐIỆN TRỞ 6Ω" 
+                    position="0 0 0.41" 
+                    align="center" 
+                    scale="0.5 0.5 0.5"
+                    color="#000">
+                </a-text>
+                <a-text 
+                    value="●" 
+                    position="-0.3 0.3 0" 
+                    scale="0.6 0.6 0.6"
+                    color="#000">
+                </a-text>
+                <a-text 
+                    value="●" 
+                    position="0.3 0.3 0" 
+                    scale="0.6 0.6 0.6"
+                    color="#000">
+                </a-text>
+            </a-marker>
+
+            <!-- Camera -->
+            <a-entity camera></a-entity>
+        </a-scene>
+    </div>
+
+    <!-- Overlay UI -->
+    <div id="overlay">
+        <h2>⚡ Mô phỏng Định luật Ohm</h2>
+        <div class="formula">I = U / R</div>
+        <p><strong>Thông số cố định:</strong></p>
+        <p>U (Điện áp) = 12V</p>
+        <p>R (Điện trở) = 6Ω</p>
+        <hr style="border: none; border-top: 1px solid #00ff00; margin: 10px 0;">
+        <div id="statusDiv" class="status disconnected">
+            🔴 Mạch hở - Hãy kết nối linh kiện
+        </div>
+        <div id="resultDiv"></div>
+    </div>
+
+    <div id="instruction">
+        📱 <strong>Hướng dẫn:</strong><br>
+        1. In marker Hiro (Pin)<br>
+        2. In marker Kanji (Điện trở)<br>
+        3. Đặt gần nhau &lt; 2 đơn vị
+    </div>
+
+    <button id="startBtn">🎥 Bắt đầu</button>
+
+    <script>
+        // Biến toàn cục
+        const VOLTAGE = 12; // 12V
+        const RESISTANCE = 6; // 6 Ohm
+        const CONNECTION_DISTANCE = 2; // Khoảng cách kết nối (đơn vị)
+        
+        let markerHiro = null;
+        let markerKanji = null;
+        let isRunning = false;
+
+        // Khởi tạo khi tải trang
+        window.addEventListener('load', function() {
+            const scene = document.querySelector('a-scene');
+            
+            // Đợi A-Frame sẵn sàng
+            scene.addEventListener('loaded', function() {
+                markerHiro = document.querySelector('#markerHiro');
+                markerKanji = document.querySelector('#markerKanji');
+                console.log('✅ A-Frame đã tải xong');
+            });
+        });
+
+        // Nút Bắt đầu
+        document.getElementById('startBtn').addEventListener('click', function() {
+            if (!isRunning) {
+                isRunning = true;
+                this.textContent = '⏹️ Dừng';
+                this.style.backgroundColor = '#ff6666';
+                startSimulation();
+            } else {
+                isRunning = false;
+                this.textContent = '🎥 Bắt đầu';
+                this.style.backgroundColor = '#00ff00';
+                updateOverlay('Mạch hở - Hãy kết nối linh kiện', false, 0);
+            }
+        });
+
+        // Hàm tính khoảng cách giữa hai Marker
+        function getMarkerDistance() {
+            if (!markerHiro || !markerKanji) return null;
+
+            const hiroPos = markerHiro.object3D.position;
+            const kanjiPos = markerKanji.object3D.position;
+
+            // Tính khoảng cách 3D
+            const distance = Math.sqrt(
+                Math.pow(hiroPos.x - kanjiPos.x, 2) +
+                Math.pow(hiroPos.y - kanjiPos.y, 2) +
+                Math.pow(hiroPos.z - kanjiPos.z, 2)
+            );
+
+            return distance;
+        }
+
+        // Hàm tính toán Định luật Ohm
+        function calculateOhmsLaw() {
+            // I = U / R
+            const current = VOLTAGE / RESISTANCE;
+            return current;
+        }
+
+        // Hàm cập nhật Overlay
+        function updateOverlay(status, isConnected, current) {
+            const statusDiv = document.getElementById('statusDiv');
+            const resultDiv = document.getElementById('resultDiv');
+
+            if (isConnected) {
+                statusDiv.className = 'status connected';
+                statusDiv.innerHTML = '🟢 Mạch kín - Tính toán dòng điện';
+                
+                resultDiv.innerHTML = `
+                    <hr style="border: none; border-top: 1px solid #00ff00; margin: 10px 0;">
+                    <p><strong>📊 Kết quả thực tế:</strong></p>
+                    <p>I = U / R = ${VOLTAGE}V / ${RESISTANCE}Ω = <strong style="color: #ffff00; font-size: 18px;">${current.toFixed(2)}A</strong></p>
+                    <p style="font-size: 12px; color: #aaa; margin-top: 8px;">⏱️ Cập nhật: ${new Date().toLocaleTimeString('vi-VN')}</p>
+                `;
+            } else {
+                statusDiv.className = 'status disconnected';
+                statusDiv.innerHTML = '🔴 Mạch hở - Hãy kết nối linh kiện';
+                resultDiv.innerHTML = '';
+            }
+        }
+
+        // Hàm chạy mô phỏng
+        function startSimulation() {
+            const simulationInterval = setInterval(() => {
+                if (!isRunning) {
+                    clearInterval(simulationInterval);
+                    return;
+                }
+
+                const distance = getMarkerDistance();
+
+                if (distance !== null) {
+                    console.log(`📏 Khoảng cách: ${distance.toFixed(2)} đơn vị`);
+
+                    if (distance < CONNECTION_DISTANCE) {
+                        // Mạch kín
+                        const current = calculateOhmsLaw();
+                        updateOverlay('Mạch kín', true, current);
+                    } else {
+                        // Mạch hở
+                        updateOverlay('Mạch hở', false, 0);
+                    }
+                } else {
+                    updateOverlay('Đang chờ marker...', false, 0);
+                }
+            }, 500); // Cập nhật mỗi 0.5 giây
+        }
+
+        // Xin quyền truy cập camera
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+                .then(stream => {
+                    console.log('✅ Camera được phép truy cập');
+                })
+                .catch(err => {
+                    console.error('❌ Lỗi camera:', err);
+                    alert('Vui lòng cho phép truy cập camera!');
+                });
+        }
+    </script>
+</body>
+</html>
